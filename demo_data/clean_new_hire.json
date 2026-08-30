@@ -1,0 +1,9 @@
+{
+  "employee_id": "EMP001",
+  "full_name": "Alice Johnson",
+  "role": "software-engineer",
+  "department": "Engineering",
+  "start_date": "2026-09-15",
+  "manager_email": "bob.smith@company.com",
+  "notes": "Joining the platform team. Prefers MacBook Pro."
+}

@@ -1,0 +1,46 @@
+steps:
+  # Build the container image
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - '$_REGION-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/zero-trust-onboarding:$COMMIT_SHA'
+      - '.'
+
+  # Push to Artifact Registry
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - '$_REGION-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/zero-trust-onboarding:$COMMIT_SHA'
+
+  # Deploy to Cloud Run
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'zero-trust-onboarding'
+      - '--image'
+      - '$_REGION-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/zero-trust-onboarding:$COMMIT_SHA'
+      - '--region'
+      - '$_REGION'
+      - '--platform'
+      - 'managed'
+      - '--min-instances'
+      - '0'
+      - '--max-instances'
+      - '5'
+      - '--allow-unauthenticated=false'
+      - '--set-secrets'
+      - 'GEMINI_API_KEY=GEMINI_API_KEY:latest'
+      - '--set-env-vars'
+      - 'GCP_PROJECT_ID=$PROJECT_ID,USE_FIRESTORE=true,FIRESTORE_DATABASE=(default)'
+
+images:
+  - '$_REGION-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/zero-trust-onboarding:$COMMIT_SHA'
+
+substitutions:
+  _REGION: us-central1
+
+options:
+  logging: CLOUD_LOGGING_ONLY
