@@ -81,6 +81,9 @@ async def trigger_onboarding(record: NewHireRecord):
       - Any policy denial halts the chain and returns status="blocked".
     """
     run_id = str(uuid4())
+    from state.firestore_session import current_run_id
+    current_run_id.set(run_id)
+
     logger.info("[RUN:%s] Starting onboarding for employee_id=%s", run_id, record.employee_id)
 
     # Initialize run state

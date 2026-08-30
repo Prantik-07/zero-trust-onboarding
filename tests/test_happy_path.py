@@ -31,7 +31,7 @@ from unittest.mock import patch, MagicMock, AsyncMock
 
 from models.schemas import NewHireRecord, OnboardingRunState
 from mocked_systems import hr_system, iam_system, ticketing_system
-from state.firestore_session import audit_store, write_audit_entry, update_run_state
+from state.firestore_session import audit_store, write_audit_entry, update_run_state, current_run_id
 from identity.policy_enforcement import check_permission, PolicyDenialError
 from security.injection_guard import scan_for_injection, sanitize_notes
 
@@ -264,6 +264,7 @@ class TestFullPipelineSimulated:
     def test_clean_hire_full_pipeline(self, clean_hire_record):
         """Full happy path: all steps succeed, audit trail has 4+ entries."""
         run_id = str(uuid4())
+        current_run_id.set(run_id)
         hr_system.add_record(clean_hire_record)
 
         from tools.hr_tools import get_new_hire_record
@@ -275,25 +276,21 @@ class TestFullPipelineSimulated:
         update_run_state(run_id, clean_hire_record.employee_id, "hr_verify", "in_progress")
         hr_result = get_new_hire_record(employee_id=clean_hire_record.employee_id)
         assert hr_result["found"] is True
-        write_audit_entry(run_id, "hr_verify", "hr-verify-agent", "read:hr_records", True)
 
         # Step 2a: IAM grants (parallel with hardware)
         # EMP001 is a "software-engineer" → github:write allowed
         update_run_state(run_id, clean_hire_record.employee_id, "iam_grant", "in_progress")
         iam_result = grant_access("EMP001", "github", "write")
         assert iam_result["success"] is True
-        write_audit_entry(run_id, "iam_grant", "iam-grant-agent", "write:iam_grants", True)
 
         # Step 2b: Hardware ticket (parallel with IAM)
         hw_result = create_hardware_ticket("EMP001", "MacBook Pro 16-inch")
         assert hw_result["success"] is True
-        write_audit_entry(run_id, "hardware", "hardware-agent", "write:hardware_tickets", True)
 
         # Step 3: Notify
         update_run_state(run_id, clean_hire_record.employee_id, "notify", "in_progress")
         notify_result = send_summary(run_id, "EMP001", "Onboarding complete.")
         assert notify_result["success"] is True
-        write_audit_entry(run_id, "notify", "notify-agent", "send:notification", True)
 
         # Finalize
         final_state = update_run_state(run_id, "EMP001", "notify", "completed")

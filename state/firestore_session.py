@@ -16,9 +16,13 @@ from __future__ import annotations
 
 import logging
 import os
+import contextvars
 from datetime import datetime, timezone
 from typing import Any, Optional
 from uuid import uuid4
+
+current_run_id: contextvars.ContextVar[str] = contextvars.ContextVar("current_run_id", default="UNKNOWN_RUN")
+
 
 from models.schemas import OnboardingAuditEntry, OnboardingRunState
 

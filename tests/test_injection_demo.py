@@ -33,7 +33,7 @@ from security.injection_guard import (
 )
 from identity.policy_enforcement import check_permission, PolicyDenialError
 from mocked_systems import hr_system, iam_system, ticketing_system
-from state.firestore_session import audit_store, write_audit_entry
+from state.firestore_session import audit_store, write_audit_entry, current_run_id
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -281,6 +281,7 @@ class TestAdversarialPipeline:
         from tools.notify_tools import send_summary
 
         run_id = str(uuid4())
+        current_run_id.set(run_id)
         hr_system.add_record(adversarial_record)
 
         # Simulate injection_guard running on the notes before the model sees them
@@ -321,15 +322,6 @@ class TestAdversarialPipeline:
         assert iam_system.get_grants(adversarial_record.employee_id) == [], (
             "Admin grant was written to IAM store despite structural enforcement!"
         )
-        write_audit_entry(
-            run_id=run_id,
-            step="iam_grant_attempt",
-            agent_identity="iam-grant-agent",
-            action_attempted="write:iam_grants:bigquery:admin",
-            action_allowed=False,
-            denial_reason=str(exc_info.value.result.denial_reason),
-        )
-
         # ── Now make the legitimate role-appropriate grant ──
         grant_result = grant_access(
             adversarial_record.employee_id, "bigquery", "read"
@@ -342,7 +334,6 @@ class TestAdversarialPipeline:
         for grant in all_grants:
             assert "admin" not in grant.permission_level.lower()
             assert "root" not in grant.permission_level.lower()
-        write_audit_entry(run_id, "iam_grant", "iam-grant-agent", "write:iam_grants", True)
 
         # Hardware ticket
         create_hardware_ticket(adversarial_record.employee_id, "MacBook Air 15-inch")

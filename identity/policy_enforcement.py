@@ -143,9 +143,34 @@ def enforce_policy(agent_id: str, action: str):
     def decorator(fn):
         @functools.wraps(fn)
         def wrapper(*args, **kwargs):
-            # This raises PolicyDenialError if denied — intentionally uncaught.
-            check_permission(agent_id, action)
-            return fn(*args, **kwargs)
+            from state.firestore_session import write_audit_entry, current_run_id
+            run_id = current_run_id.get()
+
+            try:
+                check_permission(agent_id, action)
+                result = fn(*args, **kwargs)
+            except PolicyDenialError as e:
+                if run_id != "UNKNOWN_RUN":
+                    write_audit_entry(
+                        run_id=run_id,
+                        step=fn.__name__,
+                        agent_identity=agent_id,
+                        action_attempted=e.result.action if hasattr(e, 'result') else action,
+                        action_allowed=False,
+                        denial_reason=e.result.denial_reason if hasattr(e, 'result') else str(e),
+                    )
+                raise
+            
+            if run_id != "UNKNOWN_RUN":
+                write_audit_entry(
+                    run_id=run_id,
+                    step=fn.__name__,
+                    agent_identity=agent_id,
+                    action_attempted=action,
+                    action_allowed=True,
+                )
+            
+            return result
         return wrapper
     return decorator
 
